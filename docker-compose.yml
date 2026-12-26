@@ -1,0 +1,41 @@
+services:
+  molcajete-server:
+    image: rust:1.83-slim
+    working_dir: /app
+    volumes:
+      - ../molcajete6072-server:/app
+    command: cargo run --release --bin molcajete-daemon
+    environment:
+      - MOLCAJETE_BIND=0.0.0.0:4822
+    networks:
+      - molcajete-internal
+
+  molcajete-client:
+    image: python:3.12-slim
+    working_dir: /app/bindings/python
+    volumes:
+      - ../molcajete6072-client:/app
+    command: sh -c "pip install -q -r requirements.txt && uvicorn app:app --host 0.0.0.0 --port 8443"
+    environment:
+      - MOLCAJETE_DAEMON_HOST=molcajete-server
+      - MOLCAJETE_DAEMON_PORT=4822
+    depends_on:
+      - molcajete-server
+    networks:
+      - molcajete-internal
+
+  openresty:
+    image: openresty/openresty:alpine
+    ports:
+      - "8443:8443"
+      - "127.0.0.1:9443:9443"
+    volumes:
+      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro
+    depends_on:
+      - molcajete-client
+    networks:
+      - molcajete-internal
+
+networks:
+  molcajete-internal:
+    driver: bridge
